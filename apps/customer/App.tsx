@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import DashgoMap from "./components/DashgoMap";
 
 type Vehicle = {
   id: string;
@@ -97,6 +98,33 @@ export default function App() {
   const [selectedVehicle, setSelectedVehicle] = useState("motorcycle");
   const [activeTab, setActiveTab] = useState("Home");
 
+  const [selectionMode, setSelectionMode] = useState<
+    "pickup" | "destination"
+  >("pickup");
+
+  const [pickupPosition, setPickupPosition] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+
+  const [destinationPosition, setDestinationPosition] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+
+  const handleMapLocationSelect = (
+    address: string,
+    position: { lat: number; lng: number }
+  ) => {
+    if (selectionMode === "pickup") {
+      setPickup(address);
+      setPickupPosition(position);
+    } else {
+      setDestination(address);
+      setDestinationPosition(position);
+    }
+  };
+
   const selected = vehicles.find(
     (vehicle) => vehicle.id === selectedVehicle
   )!;
@@ -137,10 +165,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor={COLORS.background}
-      />
+      <StatusBar barStyle="dark-content" />
 
       <View style={styles.appContainer}>
         <ScrollView
@@ -230,7 +255,7 @@ export default function App() {
                     placeholder="Where should we pick up?"
                     placeholderTextColor="#A5ABB1"
                     value={pickup}
-                    onChangeText={setPickup}
+                    editable={false}
                   />
                 </View>
 
@@ -245,28 +270,107 @@ export default function App() {
                     placeholder="Where are we going?"
                     placeholderTextColor="#A5ABB1"
                     value={destination}
-                    onChangeText={setDestination}
+                    editable={false}
                   />
                 </View>
               </View>
             </View>
+{/* MAP LOCATION SELECTION */}
+<View style={{ marginTop: 16, marginBottom: 5 }}>
+  <Text
+    style={{
+      color: COLORS.dark,
+      fontSize: 12,
+      fontWeight: "800",
+      marginBottom: 10,
+    }}
+  >
+    TAP THE MAP TO SELECT LOCATION
+  </Text>
+
+  <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={() => setSelectionMode("pickup")}
+      style={{
+        flex: 1,
+        paddingVertical: 11,
+        borderRadius: 10,
+        alignItems: "center",
+        backgroundColor:
+          selectionMode === "pickup" ? COLORS.primary : "#F1F2F4",
+      }}
+    >
+      <Text
+        style={{
+          color: selectionMode === "pickup" ? COLORS.white : COLORS.dark,
+          fontSize: 12,
+          fontWeight: "800",
+        }}
+      >
+        Select Pickup
+      </Text>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={() => setSelectionMode("destination")}
+      style={{
+        flex: 1,
+        paddingVertical: 11,
+        borderRadius: 10,
+        alignItems: "center",
+        backgroundColor:
+          selectionMode === "destination" ? COLORS.primary : "#F1F2F4",
+      }}
+    >
+      <Text
+        style={{
+          color:
+            selectionMode === "destination"
+              ? COLORS.white
+              : COLORS.dark,
+          fontSize: 12,
+          fontWeight: "800",
+        }}
+      >
+        Select Destination
+      </Text>
+    </TouchableOpacity>
+  </View>
+
+  <Text
+    style={{
+      color: COLORS.muted,
+      fontSize: 11,
+      marginBottom: 10,
+    }}
+  >
+    Currently selecting:{" "}
+    {selectionMode === "pickup" ? "Pickup location" : "Delivery destination"}
+  </Text>
+
+  <DashgoMap
+    selectionMode={selectionMode}
+    pickupPosition={pickupPosition}
+    destinationPosition={destinationPosition}
+    onLocationSelect={handleMapLocationSelect}
+  />
+</View>
+
 
             <TouchableOpacity
               style={styles.locationHelper}
-              onPress={() =>
-                Alert.alert(
-                  "Location services",
-                  "Map location selection will be added in a future milestone."
-                )
-              }
+              onPress={() => setSelectionMode("pickup")}
+              activeOpacity={0.8}
             >
               <Ionicons
-                name="map-outline"
+                name="locate-outline"
                 size={17}
                 color={COLORS.primary}
               />
               <Text style={styles.locationHelperText}>
-                Select locations on map
+                Use current location or search on map
               </Text>
               <Ionicons
                 name="chevron-forward"
@@ -499,6 +603,11 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  mapContainer: {
+    marginTop: 16,
+    marginBottom: 5,
+    width: "100%",
+  },
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
