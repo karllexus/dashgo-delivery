@@ -4,13 +4,12 @@ import {
   Alert,
   Platform,
   SafeAreaView,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
+  ScrollView,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DashgoMap from "./components/DashgoMap";
@@ -23,6 +22,11 @@ type Vehicle = {
   ratePerKm: number;
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   eta: string;
+};
+
+type LocationPoint = {
+  lat: number;
+  lng: number;
 };
 
 const vehicles: Vehicle[] = [
@@ -92,6 +96,13 @@ const COLORS = {
   green: "#249B70",
 };
 
+const tabs = [
+  { name: "Home", icon: "home-outline", activeIcon: "home" },
+  { name: "Orders", icon: "receipt-outline", activeIcon: "receipt" },
+  { name: "Chat", icon: "chatbubble-outline", activeIcon: "chatbubble" },
+  { name: "Profile", icon: "person-outline", activeIcon: "person" },
+];
+
 export default function App() {
   const [pickup, setPickup] = useState("");
   const [destination, setDestination] = useState("");
@@ -102,19 +113,27 @@ export default function App() {
     "pickup" | "destination"
   >("pickup");
 
-  const [pickupPosition, setPickupPosition] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  const [pickupPosition, setPickupPosition] =
+    useState<LocationPoint | null>(null);
 
-  const [destinationPosition, setDestinationPosition] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  const [destinationPosition, setDestinationPosition] =
+    useState<LocationPoint | null>(null);
+
+  const [panelExpanded, setPanelExpanded] = useState(false);
+
+  const selected =
+    vehicles.find((vehicle) => vehicle.id === selectedVehicle) ??
+    vehicles[0];
+
+  // Temporary estimate. Actual route distance will be integrated later.
+  const estimatedDistance = 5;
+
+  const deliveryFee =
+    selected.baseFare + selected.ratePerKm * estimatedDistance;
 
   const handleMapLocationSelect = (
     address: string,
-    position: { lat: number; lng: number }
+    position: LocationPoint
   ) => {
     if (selectionMode === "pickup") {
       setPickup(address);
@@ -125,23 +144,13 @@ export default function App() {
     }
   };
 
-  const selected = vehicles.find(
-    (vehicle) => vehicle.id === selectedVehicle
-  )!;
-
-  // Temporary 5 km estimate.
-  // Real distance will come from Maps API in a later milestone.
-  const estimatedDistance = 5;
-
-  const deliveryFee =
-    selected.baseFare + selected.ratePerKm * estimatedDistance;
-
   const handleBooking = () => {
     if (!pickup.trim() || !destination.trim()) {
       Alert.alert(
         "Missing location",
-        "Please enter both pickup and delivery locations."
+        "Please select both pickup and delivery locations."
       );
+      setPanelExpanded(true);
       return;
     }
 
@@ -163,413 +172,423 @@ export default function App() {
     }
   };
 
+  const selectMode = (mode: "pickup" | "destination") => {
+    setSelectionMode(mode);
+    setPanelExpanded(true);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
 
       <View style={styles.appContainer}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          {/* HEADER */}
-          <View style={styles.header}>
-            <View style={styles.brandRow}>
-              <View style={styles.logoIcon}>
-                <MaterialCommunityIcons
-                  name="truck-fast"
-                  size={25}
-                  color={COLORS.white}
-                />
-              </View>
+        {/* FULL SCREEN MAP */}
+        <View style={styles.mapLayer}>
+          <DashgoMap
+            selectionMode={selectionMode}
+            pickupPosition={pickupPosition}
+            destinationPosition={destinationPosition}
+            onLocationSelect={handleMapLocationSelect}
+          />
+        </View>
 
+        {/* TOP FLOATING HEADER */}
+        <View style={styles.topHeader}>
+          <View style={styles.brandCard}>
+            <View style={styles.logoIcon}>
+              <MaterialCommunityIcons
+                name="truck-fast"
+                size={23}
+                color={COLORS.white}
+              />
+            </View>
+
+            <View>
+              <Text style={styles.brandName}>DASHGO</Text>
+              <Text style={styles.brandTagline}>
+                DELIVERY MADE SIMPLE
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.notificationButton}
+            activeOpacity={0.8}
+            onPress={() =>
+              Alert.alert("Notifications", "No new notifications.")
+            }
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={22}
+              color={COLORS.dark}
+            />
+            <View style={styles.notificationDot} />
+          </TouchableOpacity>
+        </View>
+
+        {/* FLOATING BOOKING PANEL */}
+        <View
+          style={[
+            styles.bookingPanel,
+            panelExpanded
+              ? styles.bookingPanelExpanded
+              : styles.bookingPanelCollapsed,
+          ]}
+        >
+          {/* PANEL HANDLE */}
+          <TouchableOpacity
+            style={styles.panelHandleArea}
+            activeOpacity={0.8}
+            onPress={() => setPanelExpanded(!panelExpanded)}
+          >
+            <View style={styles.panelHandle} />
+
+            <View style={styles.panelHeading}>
               <View>
-                <Text style={styles.brandName}>DASHGO</Text>
-                <Text style={styles.brandTagline}>
-                  DELIVERY MADE SIMPLE
+                <Text style={styles.panelTitle}>
+                  Where are we going?
+                </Text>
+                <Text style={styles.panelSubtitle}>
+                  Book a delivery with DASHGO
                 </Text>
               </View>
+
+              <View style={styles.expandIcon}>
+                <Ionicons
+                  name={
+                    panelExpanded
+                      ? "chevron-down"
+                      : "chevron-up"
+                  }
+                  size={21}
+                  color={COLORS.dark}
+                />
+              </View>
             </View>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.notificationButton}
-              onPress={() =>
-                Alert.alert("Notifications", "No new notifications.")
-              }
-            >
-              <Ionicons
-                name="notifications-outline"
-                size={23}
-                color={COLORS.dark}
-              />
-              <View style={styles.notificationDot} />
-            </TouchableOpacity>
-          </View>
-
-          {/* GREETING */}
-          <View style={styles.greetingSection}>
-            <Text style={styles.greeting}>Hello there! 👋</Text>
-            <Text style={styles.greetingSubtitle}>
-              What would you like to send today?
-            </Text>
-          </View>
-
-          {/* PROMO BANNER */}
-          <View style={styles.promoBanner}>
-            <View style={styles.promoTextContainer}>
-              <Text style={styles.promoLabel}>DASHGO SPECIAL</Text>
-              <Text style={styles.promoTitle}>
-                Your deliveries,{"\n"}made easier.
-              </Text>
-              <Text style={styles.promoSubtitle}>
-                Fast, reliable and convenient.
-              </Text>
-            </View>
-
-            <MaterialCommunityIcons
-              name="package-variant"
-              size={76}
-              color="#FFFFFF"
-            />
-          </View>
-
-          {/* BOOKING CARD */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Book a delivery</Text>
-            <Text style={styles.stepLabel}>STEP 01</Text>
-          </View>
-
-          <View style={styles.bookingCard}>
-            <View style={styles.locationRow}>
+          <ScrollView
+            style={styles.panelScroll}
+            contentContainerStyle={styles.panelContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* PICKUP AND DESTINATION */}
+            <View style={styles.locationCard}>
               <View style={styles.locationIcons}>
                 <View style={styles.pickupDot} />
                 <View style={styles.locationLine} />
                 <View style={styles.destinationSquare} />
               </View>
 
-              <View style={styles.locationInputs}>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>PICKUP LOCATION</Text>
-                  <TextInput
-                    style={styles.locationInput}
-                    placeholder="Where should we pick up?"
-                    placeholderTextColor="#A5ABB1"
-                    value={pickup}
-                    editable={false}
-                  />
-                </View>
+              <View style={styles.locationFields}>
+                <TouchableOpacity
+                  style={styles.locationField}
+                  activeOpacity={0.75}
+                  onPress={() => selectMode("pickup")}
+                >
+                  <Text style={styles.inputLabel}>
+                    PICKUP LOCATION
+                  </Text>
+
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.locationValue,
+                      !pickup && styles.locationPlaceholder,
+                    ]}
+                  >
+                    {pickup || "Choose pickup location"}
+                  </Text>
+                </TouchableOpacity>
 
                 <View style={styles.inputDivider} />
 
-                <View style={styles.inputGroup}>
+                <TouchableOpacity
+                  style={styles.locationField}
+                  activeOpacity={0.75}
+                  onPress={() => selectMode("destination")}
+                >
                   <Text style={styles.inputLabel}>
                     DELIVERY DESTINATION
                   </Text>
-                  <TextInput
-                    style={styles.locationInput}
-                    placeholder="Where are we going?"
-                    placeholderTextColor="#A5ABB1"
-                    value={destination}
-                    editable={false}
-                  />
-                </View>
-              </View>
-            </View>
-{/* MAP LOCATION SELECTION */}
-<View style={{ marginTop: 16, marginBottom: 5 }}>
-  <Text
-    style={{
-      color: COLORS.dark,
-      fontSize: 12,
-      fontWeight: "800",
-      marginBottom: 10,
-    }}
-  >
-    TAP THE MAP TO SELECT LOCATION
-  </Text>
 
-  <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={() => setSelectionMode("pickup")}
-      style={{
-        flex: 1,
-        paddingVertical: 11,
-        borderRadius: 10,
-        alignItems: "center",
-        backgroundColor:
-          selectionMode === "pickup" ? COLORS.primary : "#F1F2F4",
-      }}
-    >
-      <Text
-        style={{
-          color: selectionMode === "pickup" ? COLORS.white : COLORS.dark,
-          fontSize: 12,
-          fontWeight: "800",
-        }}
-      >
-        Select Pickup
-      </Text>
-    </TouchableOpacity>
-
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={() => setSelectionMode("destination")}
-      style={{
-        flex: 1,
-        paddingVertical: 11,
-        borderRadius: 10,
-        alignItems: "center",
-        backgroundColor:
-          selectionMode === "destination" ? COLORS.primary : "#F1F2F4",
-      }}
-    >
-      <Text
-        style={{
-          color:
-            selectionMode === "destination"
-              ? COLORS.white
-              : COLORS.dark,
-          fontSize: 12,
-          fontWeight: "800",
-        }}
-      >
-        Select Destination
-      </Text>
-    </TouchableOpacity>
-  </View>
-
-  <Text
-    style={{
-      color: COLORS.muted,
-      fontSize: 11,
-      marginBottom: 10,
-    }}
-  >
-    Currently selecting:{" "}
-    {selectionMode === "pickup" ? "Pickup location" : "Delivery destination"}
-  </Text>
-
-  <DashgoMap
-    selectionMode={selectionMode}
-    pickupPosition={pickupPosition}
-    destinationPosition={destinationPosition}
-    onLocationSelect={handleMapLocationSelect}
-  />
-</View>
-
-
-            <TouchableOpacity
-              style={styles.locationHelper}
-              onPress={() => setSelectionMode("pickup")}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="locate-outline"
-                size={17}
-                color={COLORS.primary}
-              />
-              <Text style={styles.locationHelperText}>
-                Use current location or search on map
-              </Text>
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={COLORS.primary}
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* VEHICLE SELECTION */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Choose your vehicle</Text>
-            <Text style={styles.stepLabel}>STEP 02</Text>
-          </View>
-
-          <View style={styles.vehicleGrid}>
-            {vehicles.map((vehicle) => {
-              const isSelected =
-                selectedVehicle === vehicle.id;
-
-              return (
-                <TouchableOpacity
-                  key={vehicle.id}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.vehicleCard,
-                    isSelected && styles.vehicleCardSelected,
-                  ]}
-                  onPress={() =>
-                    setSelectedVehicle(vehicle.id)
-                  }
-                >
-                  <View style={styles.vehicleTopRow}>
-                    <MaterialCommunityIcons
-                      name={vehicle.icon}
-                      size={35}
-                      color={
-                        isSelected
-                          ? COLORS.primary
-                          : COLORS.dark
-                      }
-                    />
-
-                    {isSelected && (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={20}
-                        color={COLORS.primary}
-                      />
-                    )}
-                  </View>
-
-                  <Text style={styles.vehicleName}>
-                    {vehicle.name}
-                  </Text>
-
-                  <Text style={styles.vehicleDescription}>
-                    {vehicle.description}
-                  </Text>
-
-                  <Text style={styles.vehiclePrice}>
-                    From ₱{vehicle.baseFare}
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.locationValue,
+                      !destination && styles.locationPlaceholder,
+                    ]}
+                  >
+                    {destination || "Choose delivery destination"}
                   </Text>
                 </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* FARE ESTIMATE */}
-          <View style={styles.fareCard}>
-            <View style={styles.fareHeader}>
-              <View>
-                <Text style={styles.fareTitle}>
-                  Estimated delivery fee
-                </Text>
-                <Text style={styles.fareSubtitle}>
-                  Based on {estimatedDistance} km sample distance
-                </Text>
-              </View>
-
-              <View style={styles.fareIcon}>
-                <Ionicons
-                  name="receipt-outline"
-                  size={22}
-                  color={COLORS.primary}
-                />
               </View>
             </View>
 
-            <View style={styles.fareDivider} />
-
-            <View style={styles.fareBreakdown}>
-              <Text style={styles.fareBreakdownLabel}>
-                {selected.name} base fare
+            {/* MAP SELECTION MODE */}
+            <View style={styles.selectionSection}>
+              <Text style={styles.selectionLabel}>
+                SELECT LOCATION ON MAP
               </Text>
-              <Text style={styles.fareBreakdownValue}>
-                ₱{selected.baseFare}
+
+              <View style={styles.selectionButtons}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => selectMode("pickup")}
+                  style={[
+                    styles.selectionButton,
+                    selectionMode === "pickup" &&
+                      styles.selectionButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="location-outline"
+                    size={16}
+                    color={
+                      selectionMode === "pickup"
+                        ? COLORS.white
+                        : COLORS.dark
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.selectionButtonText,
+                      selectionMode === "pickup" &&
+                        styles.selectionButtonTextActive,
+                    ]}
+                  >
+                    Pickup
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => selectMode("destination")}
+                  style={[
+                    styles.selectionButton,
+                    selectionMode === "destination" &&
+                      styles.selectionButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="flag-outline"
+                    size={16}
+                    color={
+                      selectionMode === "destination"
+                        ? COLORS.white
+                        : COLORS.dark
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.selectionButtonText,
+                      selectionMode === "destination" &&
+                        styles.selectionButtonTextActive,
+                    ]}
+                  >
+                    Destination
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.selectionHint}>
+                Currently selecting:{" "}
+                {selectionMode === "pickup"
+                  ? "Pickup location"
+                  : "Delivery destination"}
               </Text>
             </View>
 
-            <View style={styles.fareBreakdown}>
-              <Text style={styles.fareBreakdownLabel}>
-                Distance charge ({estimatedDistance} km)
-              </Text>
-              <Text style={styles.fareBreakdownValue}>
-                ₱{selected.ratePerKm * estimatedDistance}
-              </Text>
-            </View>
+            {/* EXPANDED CONTENT */}
+            {panelExpanded && (
+              <>
+                {/* VEHICLE SELECTION */}
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>
+                    Choose your vehicle
+                  </Text>
+                  <Text style={styles.stepLabel}>STEP 02</Text>
+                </View>
 
-            <View style={styles.fareDivider} />
+                <View style={styles.vehicleGrid}>
+                  {vehicles.map((vehicle) => {
+                    const isSelected =
+                      selectedVehicle === vehicle.id;
 
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>
-                Estimated total
-              </Text>
-              <Text style={styles.totalPrice}>
-                ₱{deliveryFee}
-              </Text>
-            </View>
-          </View>
+                    return (
+                      <TouchableOpacity
+                        key={vehicle.id}
+                        activeOpacity={0.8}
+                        style={[
+                          styles.vehicleCard,
+                          isSelected &&
+                            styles.vehicleCardSelected,
+                        ]}
+                        onPress={() =>
+                          setSelectedVehicle(vehicle.id)
+                        }
+                      >
+                        <View style={styles.vehicleTopRow}>
+                          <MaterialCommunityIcons
+                            name={vehicle.icon}
+                            size={31}
+                            color={
+                              isSelected
+                                ? COLORS.primary
+                                : COLORS.dark
+                            }
+                          />
 
-          {/* BOOK BUTTON */}
-          <TouchableOpacity
-            style={styles.bookButton}
-            activeOpacity={0.85}
-            onPress={handleBooking}
-          >
-            <Text style={styles.bookButtonText}>
-              Book a delivery
-            </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={20}
-              color={COLORS.white}
-            />
-          </TouchableOpacity>
+                          {isSelected && (
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={19}
+                              color={COLORS.primary}
+                            />
+                          )}
+                        </View>
 
-          <Text style={styles.bookingNote}>
-            Final delivery fee may change based on actual route
-            and applicable charges.
-          </Text>
+                        <Text style={styles.vehicleName}>
+                          {vehicle.name}
+                        </Text>
 
-          {/* RECENT DELIVERIES */}
-          <View style={styles.recentHeader}>
-            <Text style={styles.sectionTitle}>
-              Recent deliveries
-            </Text>
+                        <Text style={styles.vehicleDescription}>
+                          {vehicle.description}
+                        </Text>
+
+                        <Text style={styles.vehiclePrice}>
+                          From ₱{vehicle.baseFare}
+                        </Text>
+
+                        <Text style={styles.vehicleEta}>
+                          {vehicle.eta}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* FARE ESTIMATE */}
+                <View style={styles.fareCard}>
+                  <View style={styles.fareHeader}>
+                    <View>
+                      <Text style={styles.fareTitle}>
+                        Estimated delivery fee
+                      </Text>
+                      <Text style={styles.fareSubtitle}>
+                        Based on {estimatedDistance} km sample distance
+                      </Text>
+                    </View>
+
+                    <View style={styles.fareIcon}>
+                      <Ionicons
+                        name="receipt-outline"
+                        size={21}
+                        color={COLORS.primary}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.fareDivider} />
+
+                  <View style={styles.fareBreakdown}>
+                    <Text style={styles.fareBreakdownLabel}>
+                      {selected.name} base fare
+                    </Text>
+                    <Text style={styles.fareBreakdownValue}>
+                      ₱{selected.baseFare}
+                    </Text>
+                  </View>
+
+                  <View style={styles.fareBreakdown}>
+                    <Text style={styles.fareBreakdownLabel}>
+                      Distance charge ({estimatedDistance} km)
+                    </Text>
+                    <Text style={styles.fareBreakdownValue}>
+                      ₱{selected.ratePerKm * estimatedDistance}
+                    </Text>
+                  </View>
+
+                  <View style={styles.fareDivider} />
+
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>
+                      Estimated total
+                    </Text>
+                    <Text style={styles.totalPrice}>
+                      ₱{deliveryFee}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.bookingNote}>
+                  Final delivery fee may change based on actual route
+                  and applicable charges.
+                </Text>
+
+                {/* RECENT DELIVERIES */}
+                <View style={styles.recentHeader}>
+                  <Text style={styles.sectionTitle}>
+                    Recent deliveries
+                  </Text>
+                  <Text style={styles.seeAll}>Recent activity</Text>
+                </View>
+
+                {recentDeliveries.map((order) => (
+                  <View key={order.id} style={styles.orderCard}>
+                    <View style={styles.orderIcon}>
+                      <MaterialCommunityIcons
+                        name="package-variant"
+                        size={23}
+                        color={COLORS.primary}
+                      />
+                    </View>
+
+                    <View style={styles.orderInfo}>
+                      <Text style={styles.orderDestination}>
+                        {order.destination}
+                      </Text>
+                      <Text style={styles.orderDetails}>
+                        {order.id} · {order.vehicle}
+                      </Text>
+                    </View>
+
+                    <View style={styles.orderRight}>
+                      <Text style={styles.orderPrice}>
+                        ₱{order.price}
+                      </Text>
+                      <Text style={styles.orderStatus}>
+                        {order.status}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </>
+            )}
+
+            {/* BOOK BUTTON */}
             <TouchableOpacity
-              onPress={() => handleTabPress("Orders")}
+              style={styles.bookButton}
+              activeOpacity={0.85}
+              onPress={handleBooking}
             >
-              <Text style={styles.seeAll}>See all</Text>
+              <Text style={styles.bookButtonText}>
+                Book a delivery
+              </Text>
+              <Ionicons
+                name="arrow-forward"
+                size={19}
+                color={COLORS.white}
+              />
             </TouchableOpacity>
-          </View>
-
-          {recentDeliveries.map((order) => (
-            <View key={order.id} style={styles.orderCard}>
-              <View style={styles.orderIcon}>
-                <MaterialCommunityIcons
-                  name="package-variant"
-                  size={24}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <View style={styles.orderInfo}>
-                <Text style={styles.orderDestination}>
-                  {order.destination}
-                </Text>
-                <Text style={styles.orderDetails}>
-                  {order.id} · {order.vehicle}
-                </Text>
-              </View>
-
-              <View style={styles.orderRight}>
-                <Text style={styles.orderPrice}>
-                  ₱{order.price}
-                </Text>
-                <Text style={styles.orderStatus}>
-                  {order.status}
-                </Text>
-              </View>
-            </View>
-          ))}
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              DASHGO · DELIVERY MADE SIMPLE
-            </Text>
-          </View>
-        </ScrollView>
+          </ScrollView>
+        </View>
 
         {/* BOTTOM NAVIGATION */}
         <View style={styles.bottomNavigation}>
-          {[
-            { name: "Home", icon: "home-outline", activeIcon: "home" },
-            { name: "Orders", icon: "receipt-outline", activeIcon: "receipt" },
-            { name: "Chat", icon: "chatbubble-outline", activeIcon: "chatbubble" },
-            { name: "Profile", icon: "person-outline", activeIcon: "person" },
-          ].map((tab) => {
+          {tabs.map((tab) => {
             const active = activeTab === tab.name;
 
             return (
@@ -577,14 +596,20 @@ export default function App() {
                 key={tab.name}
                 style={styles.tabButton}
                 onPress={() => handleTabPress(tab.name)}
+                activeOpacity={0.8}
               >
                 <Ionicons
-                  name={(active ? tab.activeIcon : tab.icon) as any}
-                  size={23}
+                  name={
+                    (active
+                      ? tab.activeIcon
+                      : tab.icon) as any
+                  }
+                  size={22}
                   color={
                     active ? COLORS.primary : COLORS.muted
                   }
                 />
+
                 <Text
                   style={[
                     styles.tabLabel,
@@ -603,60 +628,76 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  mapContainer: {
-    marginTop: 16,
-    marginBottom: 5,
-    width: "100%",
-  },
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 0,
+    paddingTop:
+      Platform.OS === "android" ? StatusBar.currentHeight : 0,
   },
+
   appContainer: {
     flex: 1,
     width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
+    overflow: "hidden",
     backgroundColor: COLORS.background,
   },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 28,
+
+  mapLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
+    backgroundColor: "#E9ECE7",
   },
-  header: {
+
+  topHeader: {
+    position: "absolute",
+    top: 12,
+    left: 15,
+    right: 15,
+    zIndex: 5,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingTop: 15,
-    paddingBottom: 22,
   },
-  brandRow: {
+
+  brandCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 9,
+    backgroundColor: COLORS.white,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 15,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
+
   logoIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 13,
+    width: 37,
+    height: 37,
+    borderRadius: 11,
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
   },
+
   brandName: {
-    fontSize: 21,
+    fontSize: 17,
     fontWeight: "900",
     color: COLORS.dark,
-    letterSpacing: 1.5,
+    letterSpacing: 1.2,
   },
+
   brandTagline: {
-    fontSize: 8,
+    fontSize: 7,
     fontWeight: "700",
     color: COLORS.muted,
-    letterSpacing: 1.5,
+    letterSpacing: 1,
     marginTop: 2,
   },
+
   notificationButton: {
     width: 43,
     height: 43,
@@ -664,9 +705,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
+
   notificationDot: {
     position: "absolute",
     top: 9,
@@ -676,98 +721,115 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: COLORS.primary,
   },
-  greetingSection: {
-    marginBottom: 20,
-  },
-  greeting: {
-    fontSize: 25,
-    fontWeight: "800",
-    color: COLORS.dark,
-  },
-  greetingSubtitle: {
-    fontSize: 13,
-    color: COLORS.muted,
-    marginTop: 5,
-  },
-  promoBanner: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 20,
-    padding: 20,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 27,
+
+  bookingPanel: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    bottom: 78,
+    zIndex: 6,
+    backgroundColor: COLORS.white,
+    borderRadius: 23,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    elevation: 9,
+    shadowColor: "#000",
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
     overflow: "hidden",
   },
-  promoTextContainer: {
-    flex: 1,
+
+  bookingPanelCollapsed: {
+    height: 305,
   },
-  promoLabel: {
-    color: "#FFE3D0",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 1.8,
-    marginBottom: 8,
+
+  bookingPanelExpanded: {
+    height: "72%",
+    maxHeight: 680,
   },
-  promoTitle: {
-    color: COLORS.white,
-    fontSize: 22,
-    fontWeight: "900",
-    lineHeight: 28,
+
+  panelHandleArea: {
+    paddingTop: 10,
+    paddingBottom: 13,
   },
-  promoSubtitle: {
-    color: "#FFF1E8",
-    fontSize: 11,
-    marginTop: 7,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+
+  panelHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 4,
+    backgroundColor: "#D7DADF",
+    alignSelf: "center",
     marginBottom: 13,
   },
-  sectionTitle: {
+
+  panelHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  panelTitle: {
     color: COLORS.dark,
-    fontSize: 17,
-    fontWeight: "800",
+    fontSize: 18,
+    fontWeight: "900",
   },
-  stepLabel: {
-    color: COLORS.primary,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1,
+
+  panelSubtitle: {
+    color: COLORS.muted,
+    fontSize: 11,
+    marginTop: 3,
   },
-  bookingCard: {
-    backgroundColor: COLORS.white,
-    padding: 17,
-    borderRadius: 18,
+
+  expandIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: "#F3F4F5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  panelScroll: {
+    flex: 1,
+  },
+
+  panelContent: {
+    paddingBottom: 10,
+  },
+
+  locationCard: {
+    flexDirection: "row",
+    backgroundColor: "#F8F9FA",
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 27,
+    borderRadius: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-  },
+
   locationIcons: {
-    width: 24,
+    width: 19,
     alignItems: "center",
-    paddingTop: 8,
-    paddingBottom: 9,
+    paddingTop: 15,
+    paddingBottom: 14,
   },
+
   pickupDot: {
-    width: 11,
-    height: 11,
+    width: 10,
+    height: 10,
     borderRadius: 6,
     backgroundColor: COLORS.primary,
   },
+
   locationLine: {
-    height: 44,
+    height: 34,
     borderLeftWidth: 1,
     borderStyle: "dashed",
     borderColor: "#BFC4C9",
-    marginVertical: 2,
+    marginVertical: 3,
   },
+
   destinationSquare: {
     width: 10,
     height: 10,
@@ -775,264 +837,363 @@ const styles = StyleSheet.create({
     borderColor: COLORS.dark,
     borderRadius: 2,
   },
-  locationInputs: {
+
+  locationFields: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 10,
   },
-  inputGroup: {
-    minHeight: 58,
+
+  locationField: {
+    minHeight: 55,
     justifyContent: "center",
   },
+
   inputLabel: {
     fontSize: 9,
     fontWeight: "800",
     color: COLORS.muted,
-    letterSpacing: 1,
+    letterSpacing: 0.9,
     marginBottom: 5,
   },
-  locationInput: {
+
+  locationValue: {
     color: COLORS.dark,
-    fontSize: 13,
-    padding: 0,
-    height: 25,
-    outlineStyle: "none",
-  } as any,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
+  locationPlaceholder: {
+    color: "#A5ABB1",
+    fontWeight: "500",
+  },
+
   inputDivider: {
     height: 1,
     backgroundColor: COLORS.border,
   },
-  locationHelper: {
+
+  selectionSection: {
+    marginTop: 13,
+    marginBottom: 13,
+  },
+
+  selectionLabel: {
+    color: COLORS.muted,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.9,
+    marginBottom: 8,
+  },
+
+  selectionButtons: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginTop: 15,
-    paddingTop: 13,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    gap: 9,
   },
-  locationHelperText: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: "700",
+
+  selectionButton: {
     flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 11,
+    backgroundColor: "#F1F2F4",
   },
+
+  selectionButtonActive: {
+    backgroundColor: COLORS.primary,
+  },
+
+  selectionButtonText: {
+    color: COLORS.dark,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+
+  selectionButtonTextActive: {
+    color: COLORS.white,
+  },
+
+  selectionHint: {
+    fontSize: 10,
+    color: COLORS.muted,
+    marginTop: 7,
+  },
+
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 8,
+    marginBottom: 11,
+  },
+
+  sectionTitle: {
+    color: COLORS.dark,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+
+  stepLabel: {
+    color: COLORS.primary,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+
   vehicleGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 11,
-    marginBottom: 23,
+    gap: 9,
+    marginBottom: 15,
   },
+
   vehicleCard: {
     width: "48%",
     flexGrow: 1,
     backgroundColor: COLORS.white,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: 16,
-    padding: 13,
-    minHeight: 145,
+    borderRadius: 14,
+    padding: 11,
+    minHeight: 137,
   },
+
   vehicleCardSelected: {
     borderColor: COLORS.primary,
     backgroundColor: "#FFFAF6",
   },
+
   vehicleTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
+
   vehicleName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
     color: COLORS.dark,
   },
+
   vehicleDescription: {
     fontSize: 10,
     color: COLORS.muted,
     marginTop: 3,
   },
+
   vehiclePrice: {
     color: COLORS.primary,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "800",
-    marginTop: 9,
+    marginTop: 7,
   },
+
+  vehicleEta: {
+    color: COLORS.muted,
+    fontSize: 9,
+    marginTop: 3,
+  },
+
   fareCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
-    padding: 17,
+    backgroundColor: "#F9FAFB",
+    borderRadius: 15,
+    padding: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 18,
+    marginBottom: 13,
   },
+
   fareHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
+
   fareTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
     color: COLORS.dark,
   },
+
   fareSubtitle: {
     fontSize: 10,
     color: COLORS.muted,
-    marginTop: 5,
+    marginTop: 4,
   },
+
   fareIcon: {
-    width: 40,
-    height: 40,
+    width: 37,
+    height: 37,
     backgroundColor: COLORS.primaryLight,
-    borderRadius: 12,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
   },
+
   fareDivider: {
     height: 1,
     backgroundColor: COLORS.border,
-    marginVertical: 14,
+    marginVertical: 12,
   },
+
   fareBreakdown: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 10,
+    marginBottom: 9,
   },
+
   fareBreakdownLabel: {
     color: COLORS.muted,
     fontSize: 11,
   },
+
   fareBreakdownValue: {
     color: COLORS.dark,
     fontSize: 11,
     fontWeight: "700",
   },
+
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
+
   totalLabel: {
     color: COLORS.dark,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "800",
   },
+
   totalPrice: {
     color: COLORS.primary,
-    fontSize: 23,
+    fontSize: 22,
     fontWeight: "900",
   },
-  bookButton: {
-    height: 54,
-    borderRadius: 15,
-    backgroundColor: COLORS.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  bookButtonText: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: "800",
-  },
+
   bookingNote: {
-    fontSize: 10,
+    fontSize: 9,
     color: COLORS.muted,
     textAlign: "center",
-    marginTop: 11,
-    marginBottom: 27,
-    lineHeight: 16,
+    marginBottom: 16,
+    lineHeight: 14,
   },
+
   recentHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 13,
+    marginBottom: 10,
   },
+
   seeAll: {
-    fontSize: 12,
-    color: COLORS.primary,
-    fontWeight: "800",
+    fontSize: 10,
+    color: COLORS.muted,
   },
+
   orderCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.white,
-    padding: 13,
-    borderRadius: 15,
+    padding: 11,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 10,
+    marginBottom: 8,
   },
+
   orderIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 13,
+    width: 39,
+    height: 39,
+    borderRadius: 11,
     backgroundColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
   },
+
   orderInfo: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 10,
   },
+
   orderDestination: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.dark,
     fontWeight: "800",
   },
+
   orderDetails: {
-    fontSize: 10,
+    fontSize: 9,
     color: COLORS.muted,
-    marginTop: 4,
+    marginTop: 3,
   },
+
   orderRight: {
     alignItems: "flex-end",
   },
+
   orderPrice: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.dark,
     fontWeight: "800",
   },
+
   orderStatus: {
-    fontSize: 10,
+    fontSize: 9,
     color: COLORS.green,
     fontWeight: "700",
-    marginTop: 4,
+    marginTop: 3,
   },
-  footer: {
+
+  bookButton: {
+    height: 49,
+    borderRadius: 13,
+    backgroundColor: COLORS.primary,
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 23,
+    justifyContent: "center",
+    gap: 9,
+    marginTop: 2,
   },
-  footerText: {
-    fontSize: 9,
-    color: COLORS.muted,
-    letterSpacing: 1.3,
-    fontWeight: "700",
+
+  bookButtonText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: "800",
   },
+
   bottomNavigation: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 10,
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
     backgroundColor: COLORS.white,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-    paddingTop: 10,
+    paddingTop: 9,
     paddingBottom: Platform.OS === "web" ? 12 : 8,
   },
+
   tabButton: {
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
     flex: 1,
   },
+
   tabLabel: {
     fontSize: 10,
     color: COLORS.muted,
     fontWeight: "600",
   },
+
   tabLabelActive: {
     color: COLORS.primary,
     fontWeight: "800",
