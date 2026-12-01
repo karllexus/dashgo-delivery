@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
   },
 
   mapLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 0,
     backgroundColor: "#E9ECE7",
   },

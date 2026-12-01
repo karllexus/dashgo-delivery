@@ -1,705 +1,234 @@
 
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+} from "react-native";
+
 import {
   APIProvider,
   Map,
-  AdvancedMarker,
+  useMap,
 } from "@vis.gl/react-google-maps";
 
-type LocationPoint = {
-  lat: number;
-  lng: number;
+const GOOGLE_MAPS_API_KEY =
+  process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+
+const DEFAULT_CENTER = {
+  lat: 14.5995,
+  lng: 120.9842,
 };
 
-type DashgoMapProps = {
-  selectionMode: "pickup" | "destination";
-  pickupPosition: LocationPoint | null;
-  destinationPosition: LocationPoint | null;
-  onLocationSelect: (
-    address: string,
-    position: LocationPoint
-  ) => void;
-};
+function CurrentLocationButton() {
+  const map = useMap();
 
-const MAP_CENTER = { lat: 14.5995, lng: 120.9842 };
-
-
-const waitForGoogleMaps = async () => {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    if (
-      typeof google !== "undefined" &&
-      google.maps?.Geocoder
-    ) {
-      return;
-    }
-
-    await new Promise<void>((resolve) =>
-      window.setTimeout(resolve, 100)
-    );
-  }
-
-  throw new Error(
-    "Google Maps JavaScript API failed to load."
-  );
-};
-
-
-export default function DashgoMap({
-  selectionMode,
-  pickupPosition,
-  destinationPosition,
-  onLocationSelect,
-}: DashgoMapProps) {
-  const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
-
-  const [mapCenter, setMapCenter] = useState(MAP_CENTER);
-  const [mapZoom, setMapZoom] = useState(12);
-
-  const [search, setSearch] = useState("");
-  const [suggestions, setSuggestions] = useState<any[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [mapError, setMapError] = useState("");
-
-  const requestNumber = useRef(0);
-  const autoLocationRequested = useRef(false);
-
-  // Keep the latest selection mode and callback available
-  // when asynchronous location requests finish.
-  const selectionModeRef = useRef(selectionMode);
-  const onLocationSelectRef = useRef(onLocationSelect);
-
-  selectionModeRef.current = selectionMode;
-  onLocationSelectRef.current = onLocationSelect;
-
-  const activePosition =
-    selectionMode === "pickup"
-      ? pickupPosition
-      : destinationPosition;
-
-  // Convert coordinates into a readable address.
-  // const getAddress = async (
-  //   position: LocationPoint
-  // ): Promise<string> => {
-  //   const geocoder = new google.maps.Geocoder();
-
-  //   const result = await geocoder.geocode({
-  //     location: position,
-  //     region: "PH",
-  //     language: "en",
-  //   });
-
-  //   const bestResult =
-  //     result.results.find((item) =>
-  //       item.types.some((type) =>
-  //         [
-  //           "street_address",
-  //           "premise",
-  //           "subpremise",
-  //           "establishment",
-  //           "route",
-  //         ].includes(type)
-  //       )
-  //     ) ?? result.results[0];
-
-  //   return (
-  //     bestResult?.formatted_address ??
-  //     "Address unavailable. Please select a nearby street or establishment."
-  //   );
-  // };
-
-  // const getAddress = async (
-  //   position: LocationPoint
-  // ): Promise<string> => {
-  //   await waitForGoogleMaps();
-  
-  //   const geocoder = new google.maps.Geocoder();
-  
-  //   const result = await geocoder.geocode({
-  //     location: position,
-  //     region: "PH",
-  //     language: "en",
-  //   });
-  
-  //   const bestResult =
-  //     result.results.find((item) =>
-  //       item.types.some((type) =>
-  //         [
-  //           "street_address",
-  //           "premise",
-  //           "subpremise",
-  //           "establishment",
-  //           "route",
-  //         ].includes(type)
-  //       )
-  //     ) ?? result.results[0];
-  
-  //   return (
-  //     bestResult?.formatted_address ??
-  //     "Address unavailable. Please select a nearby street or establishment."
-  //   );
-  // };
-
-  const getAddress = async (
-    position: LocationPoint
-  ): Promise<string> => {
-    return `Selected location (${position.lat.toFixed(6)}, ${position.lng.toFixed(6)})`;
-  };
-
-  // Select pickup or destination using the latest selection mode.
-  const selectLocation = (
-    address: string,
-    position: LocationPoint
-  ) => {
-    onLocationSelectRef.current(address, position);
-
-    setMapCenter(position);
-    setMapZoom(16);
-    setSearch("");
-    setSuggestions([]);
-    setMapError("");
-  };
-
-  // Automatically request the customer's current location.
-  useEffect(() => {
-    if (autoLocationRequested.current) return;
-
-    autoLocationRequested.current = true;
-
-    if (!navigator.geolocation) {
-      setMapError(
-        "Location services are not supported by this browser."
-      );
-      return;
-    }
-
-    setLocationLoading(true);
-
-    navigator.geolocation.getCurrentPosition(
-      async (result) => {
-        const position = {
-          lat: result.coords.latitude,
-          lng: result.coords.longitude,
-        };
-
-        try {
-          const address = await getAddress(position);
-          selectLocation(address, position);
-        } catch (error) {
-          console.error(
-            "Current location address lookup failed:",
-            error
-          );
-
-          setMapCenter(position);
-          setMapZoom(16);
-
-          setMapError(
-            "Location found, but the address could not be loaded. Try selecting a nearby location."
-          );
-        } finally {
-          setLocationLoading(false);
-        }
-      },
-      (error) => {
-        console.warn(
-          "Location permission or GPS error:",
-          error
-        );
-
-        setLocationLoading(false);
-
-        setMapError(
-          error.code === 1
-            ? "Location permission denied. You can search or select on the map."
-            : "Unable to get your current location. You can search or select on the map."
-        );
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 60000,
-      }
-    );
-  }, []);
-
-  // Search Google Places with a short debounce.
-  useEffect(() => {
-    const query = search.trim();
-    const currentRequest = ++requestNumber.current;
-
-    if (query.length < 3) {
-      setSuggestions([]);
-      setSearchLoading(false);
-      return;
-    }
-
-    const timer = window.setTimeout(async () => {
-      try {
-        setSearchLoading(true);
-
-        // const { AutocompleteSuggestion } =
-        //   await google.maps.importLibrary("places");
-
-        await waitForGoogleMaps();
-
-const { AutocompleteSuggestion } =
-  await google.maps.importLibrary("places");
-
-        const response =
-          await AutocompleteSuggestion.fetchAutocompleteSuggestions({
-            input: query,
-            includedRegionCodes: ["ph"],
-            language: "en",
-            region: "PH",
-            origin: mapCenter,
-          });
-
-        if (currentRequest !== requestNumber.current) return;
-
-        setSuggestions(
-          response.suggestions
-            .filter((item) => item.placePrediction)
-            .slice(0, 5)
-        );
-      } catch (error) {
-        console.error("Place search failed:", error);
-
-        setSuggestions([]);
-
-        setMapError(
-          "Search is unavailable. Check your Google Places API setup."
-        );
-      } finally {
-        if (currentRequest === requestNumber.current) {
-          setSearchLoading(false);
-        }
-      }
-    }, 350);
-
-    return () => window.clearTimeout(timer);
-  }, [search, mapCenter]);
-
-  // Select a suggested address or establishment.
-  const handleSuggestionSelect = async (
-    suggestion: any
-  ) => {
-    const prediction = suggestion.placePrediction;
-
-    if (!prediction) return;
-
-    try {
-      setSearchLoading(true);
-
-      const place = prediction.toPlace();
-
-      await place.fetchFields({
-        fields: [
-          "displayName",
-          "formattedAddress",
-          "location",
-        ],
-      });
-
-      if (!place.location) {
-        throw new Error(
-          "Selected place has no map location."
-        );
-      }
-
-      const position = {
-        lat: place.location.lat(),
-        lng: place.location.lng(),
-      };
-
-      const placeName = place.displayName
-        ? String(place.displayName)
-        : "";
-
-      const address =
-        place.formattedAddress ?? placeName;
-
-      selectLocation(
-        placeName &&
-          address &&
-          !address.startsWith(placeName)
-          ? `${placeName}, ${address}`
-          : address || "Selected location",
-        position
-      );
-    } catch (error) {
-      console.error("Place selection failed:", error);
-
-      setMapError(
-        "Unable to load this location. Please try another result."
-      );
-    } finally {
-      setSearchLoading(false);
-    }
-  };
-
-  // Manually get the customer's current location.
   const handleCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setMapError(
-        "Location services are not supported by this browser."
-      );
+      window.alert("Geolocation is not supported by this browser.");
       return;
     }
 
-    setLocationLoading(true);
-    setMapError("");
-
     navigator.geolocation.getCurrentPosition(
-      async (result) => {
-        const position = {
-          lat: result.coords.latitude,
-          lng: result.coords.longitude,
+      (position) => {
+        const currentPosition = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
         };
 
-        try {
-          const address = await getAddress(position);
-          selectLocation(address, position);
-        } catch (error) {
-          console.error(error);
-
-          setMapCenter(position);
-          setMapZoom(16);
-
-          setMapError(
-            "Unable to retrieve the current address."
-          );
-        } finally {
-          setLocationLoading(false);
-        }
+        map?.panTo(currentPosition);
+        map?.setZoom(16);
       },
       (error) => {
-        console.error(error);
-
-        setLocationLoading(false);
-
-        setMapError(
-          "Please allow location access in your browser settings."
-        );
+        if (error.code === error.PERMISSION_DENIED) {
+          window.alert(
+            "Location permission was denied. Please allow location access in your browser settings."
+          );
+        } else {
+          window.alert(
+            "Unable to get your current location. Please try again."
+          );
+        }
       },
       {
         enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 60000,
+        timeout: 10000,
+        maximumAge: 0,
       }
     );
   };
 
-  // Tap the map to select a pickup or destination.
-  const handleMapClick = async (event: any) => {
-    const latLng = event.detail.latLng;
+  return (
+    <Pressable
+      onPress={handleCurrentLocation}
+      style={styles.currentLocationButton}
+      accessibilityRole="button"
+      accessibilityLabel="Go to current location"
+    >
+      <Text style={styles.currentLocationIcon}>◎</Text>
+    </Pressable>
+  );
+}
 
-    if (!latLng) return;
-
-    const position = {
-      lat: latLng.lat,
-      lng: latLng.lng,
-    };
-
-    try {
-      setMapError("");
-
-      const address = await getAddress(position);
-
-      selectLocation(address, position);
-    } catch (error) {
-      console.error(
-        "Map address lookup failed:",
-        error
-      );
-
-      setMapError(
-        "We couldn't identify this exact address. Try selecting a nearby location."
-      );
-    }
-  };
-
-  if (!apiKey) {
+export default function DashgoMap() {
+  if (!GOOGLE_MAPS_API_KEY) {
     return (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          padding: 20,
-          color: "#b42318",
-        }}
-      >
-        Google Maps API key is missing. Check your Codespaces secret.
-      </div>
+      <View style={styles.messageContainer}>
+        <Text style={styles.messageTitle}>
+          Google Maps API Key Missing
+        </Text>
+
+        <Text style={styles.message}>
+          Please check your .env.local configuration.
+        </Text>
+      </View>
     );
   }
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        minHeight: 0,
-        overflow: "hidden",
-        background: "#E8EAED",
-      }}
-    >
-      <APIProvider apiKey={apiKey}>
-        {/* FULL-SCREEN GOOGLE MAP */}
-        <div
+    <View style={styles.container}>
+      <APIProvider
+        apiKey={GOOGLE_MAPS_API_KEY}
+        region="PH"
+        language="en"
+      >
+        <Map
+          defaultCenter={DEFAULT_CENTER}
+          defaultZoom={13}
+          mapTypeId="roadmap"
+          gestureHandling="greedy"
+          scrollwheel={true}
+          disableDoubleClickZoom={false}
+          mapTypeControl={false}
+          fullscreenControl={false}
+          zoomControl={false}
+          streetViewControl={false}
+          rotateControl={false}
+          scaleControl={false}
+          clickableIcons={false}
           style={{
-            position: "absolute",
-            inset: 0,
             width: "100%",
             height: "100%",
           }}
+        />
+
+        {/* DASHGO CENTER PIN */}
+        <View
+          pointerEvents="none"
+          style={styles.centerPinContainer}
         >
-          <Map
-            center={mapCenter}
-            zoom={mapZoom}
-            mapId="DEMO_MAP_ID"
-            gestureHandling="greedy"
-            onClick={handleMapClick}
-            style={{
-              width: "100%",
-              height: "100%",
-            }}
-          >
-            {pickupPosition && (
-              <AdvancedMarker
-                position={pickupPosition}
-                title="Pickup location"
-              />
-            )}
+          <View style={styles.centerPin}>
+            <View style={styles.centerPinInner} />
+          </View>
+          <View style={styles.centerPinShadow} />
+        </View>
 
-            {destinationPosition && (
-              <AdvancedMarker
-                position={destinationPosition}
-                title="Delivery destination"
-              />
-            )}
-
-            {!pickupPosition && !destinationPosition && (
-              <AdvancedMarker
-                position={MAP_CENTER}
-                title="Manila"
-              />
-            )}
-          </Map>
-        </div>
-
-        {/* FLOATING SEARCH BAR */}
-        <div
-          style={{
-            position: "absolute",
-            top: 82,
-            left: 16,
-            right: 16,
-            zIndex: 10,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              background: "#FFFFFF",
-              border: "1px solid #ECEEF0",
-              borderRadius: 14,
-              padding: "0 14px",
-              minHeight: 50,
-              boxShadow: "0 4px 16px rgba(0,0,0,0.14)",
-            }}
-          >
-            <span
-              style={{
-                marginRight: 10,
-                fontSize: 19,
-                color: "#F47B35",
-              }}
-            >
-              ⌕
-            </span>
-
-            <input
-              value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder={
-                selectionMode === "pickup"
-                  ? "Search pickup location..."
-                  : "Search destination..."
-              }
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                color: "#252B31",
-                fontSize: 13,
-                height: 48,
-              }}
-            />
-
-            {searchLoading && (
-              <span
-                style={{
-                  fontSize: 10,
-                  color: "#9299A0",
-                }}
-              >
-                Searching...
-              </span>
-            )}
-
-            {search.length > 0 && (
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setSuggestions([]);
-                }}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  fontSize: 20,
-                  color: "#9299A0",
-                  cursor: "pointer",
-                }}
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          {/* AUTOCOMPLETE RESULTS */}
-          {suggestions.length > 0 && (
-            <div
-              style={{
-                position: "absolute",
-                top: 56,
-                left: 0,
-                right: 0,
-                zIndex: 20,
-                background: "#FFFFFF",
-                border: "1px solid #ECEEF0",
-                borderRadius: 12,
-                boxShadow: "0 8px 24px rgba(0,0,0,0.16)",
-                overflow: "hidden",
-              }}
-            >
-              {suggestions.map((suggestion, index) => {
-                const prediction =
-                  suggestion.placePrediction;
-
-                return (
-                  <button
-                    key={`${prediction?.placeId ?? "place"}-${index}`}
-                    onClick={() =>
-                      handleSuggestionSelect(suggestion)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "13px 14px",
-                      border: "none",
-                      borderBottom:
-                        index === suggestions.length - 1
-                          ? "none"
-                          : "1px solid #ECEEF0",
-                      background: "#FFFFFF",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      color: "#252B31",
-                      fontSize: 12,
-                    }}
-                  >
-                    <div style={{ fontWeight: 700 }}>
-                      {prediction?.mainText?.toString() ??
-                        prediction?.text?.toString()}
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: 4,
-                        color: "#9299A0",
-                        fontSize: 11,
-                      }}
-                    >
-                      {prediction?.secondaryText?.toString() ?? ""}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* CURRENT LOCATION BUTTON */}
-          <button
-            onClick={handleCurrentLocation}
-            disabled={locationLoading}
-            style={{
-              display: "block",
-              marginTop: 10,
-              marginLeft: "auto",
-              padding: "11px 14px",
-              border: "1px solid #FFFFFF",
-              borderRadius: 12,
-              background: "#FFFFFF",
-              color: "#F47B35",
-              fontWeight: 800,
-              fontSize: 12,
-              cursor: "pointer",
-              boxShadow: "0 3px 12px rgba(0,0,0,0.14)",
-            }}
-          >
-            {locationLoading
-              ? "Locating..."
-              : "◎  My location"}
-          </button>
-
-          {/* MAP ERROR MESSAGE */}
-          {mapError !== "" && (
-            <div
-              style={{
-                marginTop: 8,
-                padding: "9px 12px",
-                borderRadius: 10,
-                background: "#FFFFFF",
-                color: "#B42318",
-                fontSize: 11,
-                boxShadow: "0 3px 12px rgba(0,0,0,0.12)",
-              }}
-            >
-              {mapError}
-            </div>
-          )}
-        </div>
-
-        {/* ACTIVE LOCATION INDICATOR */}
-        {activePosition && (
-          <div
-            style={{
-              position: "absolute",
-              top: 205,
-              left: 16,
-              zIndex: 5,
-              padding: "7px 11px",
-              borderRadius: 20,
-              background: "#FFFFFF",
-              color: "#777F87",
-              fontSize: 10,
-              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
-            }}
-          >
-            Selecting{" "}
-            {selectionMode === "pickup"
-              ? "pickup location"
-              : "destination"}
-          </div>
-        )}
+        {/* CURRENT LOCATION BUTTON */}
+        <CurrentLocationButton />
       </APIProvider>
-    </div>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    width: "100%",
+    minHeight: 500,
+    overflow: "hidden",
+  },
+
+  centerPinContainer: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    alignItems: "center",
+    marginLeft: -18,
+    marginTop: -36,
+  },
+
+  centerPin: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F47B35",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 5,
+    shadowColor: "#000000",
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+  },
+
+  centerPinInner: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: "#FFFFFF",
+  },
+
+  centerPinShadow: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#252B31",
+    opacity: 0.25,
+    marginTop: 5,
+  },
+
+  currentLocationButton: {
+    position: "absolute",
+    top: 110,
+    right: 18,
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+    shadowColor: "#000000",
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+  },
+
+  currentLocationIcon: {
+    fontSize: 30,
+    fontWeight: "700",
+    color: "#252B31",
+    lineHeight: 34,
+  },
+
+  messageContainer: {
+    flex: 1,
+    minHeight: 300,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    backgroundColor: "#F5F6F7",
+  },
+
+  messageTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#252B31",
+  },
+
+  message: {
+    marginTop: 8,
+    fontSize: 13,
+    color: "#777F87",
+    textAlign: "center",
+  },
+});

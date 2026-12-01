@@ -1,5 +1,6 @@
 {
   "expo": {
+    "scheme": "dashgo",
     "name": "customer",
     "slug": "customer",
     "version": "1.0.0",
@@ -22,7 +23,8 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-router"
     ]
   }
 }

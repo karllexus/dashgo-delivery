@@ -1,6 +1,11 @@
 
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+} from "react-native";
+
 
 type LocationPoint = {
   lat: number;
@@ -8,48 +13,73 @@ type LocationPoint = {
 };
 
 type DashgoMapProps = {
-  selectionMode: "pickup" | "destination";
-  pickupPosition: LocationPoint | null;
-  destinationPosition: LocationPoint | null;
-  onLocationSelect: (
+  selectionMode?: "pickup" | "destination";
+  pickupPosition?: LocationPoint | null;
+  destinationPosition?: LocationPoint | null;
+  onLocationSelect?: (
     address: string,
     position: LocationPoint
   ) => void;
 };
 
-export default function DashgoMap({
-  selectionMode,
-}: DashgoMapProps) {
+export default function DashgoMap(_props: DashgoMapProps) {
   return (
     <View style={styles.container}>
+      <View style={styles.iconContainer}>
+        <Text style={styles.icon}>📍</Text>
+      </View>
+
       <Text style={styles.title}>DASHGO MAP</Text>
+
       <Text style={styles.subtitle}>
-        Interactive map selection is currently available on the web preview.
+        Your delivery map will appear here.
       </Text>
-      <Text style={styles.subtitle}>
-        Current selection: {selectionMode}
+
+      <Text style={styles.note}>
+        Native Google Maps integration is the next step.
       </Text>
     </View>
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
-    height: 350,
-    borderRadius: 18,
-    backgroundColor: "#F1F2EC",
+    flex: 1,
+    minHeight: 400,
+    backgroundColor: "#F5F6F7",
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
+    padding: 24,
+  },
+  iconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  icon: {
+    fontSize: 30,
   },
   title: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#292B22",
+    fontSize: 19,
+    fontWeight: "900",
+    color: "#252B31",
+    letterSpacing: 1,
   },
   subtitle: {
+    fontSize: 14,
+    color: "#777F87",
+    marginTop: 10,
+    textAlign: "center",
+  },
+  note: {
+    fontSize: 11,
+    color: "#9299A0",
     marginTop: 8,
-    color: "#77786C",
     textAlign: "center",
   },
 });
