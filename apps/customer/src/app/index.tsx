@@ -1,9 +1,8 @@
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,13 +12,75 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 
 import DashgoMap from "../../components/DashgoMap";
+import type { LocationPoint } from "../../components/DashgoMap";
+
+const VEHICLES = [
+  {
+    id: "motorcycle",
+    name: "Motorcycle",
+    description: "Small parcels",
+    baseFare: 49,
+    pricePerKm: 12,
+    eta: "20–30 min",
+    icon: "🏍️",
+  },
+  {
+    id: "sedan",
+    name: "Sedan",
+    description: "Medium parcels",
+    baseFare: 99,
+    pricePerKm: 18,
+    eta: "30–40 min",
+    icon: "🚗",
+  },
+  {
+    id: "mpv",
+    name: "MPV",
+    description: "Large packages",
+    baseFare: 149,
+    pricePerKm: 22,
+    eta: "35–50 min",
+    icon: "🚙",
+  },
+  {
+    id: "van",
+    name: "Van",
+    description: "Bulk deliveries",
+    baseFare: 199,
+    pricePerKm: 28,
+    eta: "40–60 min",
+    icon: "🚐",
+  },
+] as const;
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
 
   const [expanded, setExpanded] = useState(true);
+
+  const [selectionMode, setSelectionMode] =
+    useState<"pickup" | "destination">("pickup");
+
+  const [isSelecting, setIsSelecting] = useState(true);
+  const [bookingStep, setBookingStep] = useState<
+    "locations" | "vehicle" | "summary"
+  >("locations");
+
+  const [selectedVehicle, setSelectedVehicle] = useState<
+    "motorcycle" | "sedan" | "mpv" | "van"
+  >("motorcycle");
+
   const [pickup, setPickup] = useState("");
   const [destination, setDestination] = useState("");
+
+  const [pickupPosition, setPickupPosition] =
+    useState<LocationPoint | null>(null);
+
+  const [destinationPosition, setDestinationPosition] =
+    useState<LocationPoint | null>(null);
+
+  const [pendingPosition, setPendingPosition] =
+    useState<LocationPoint | null>(null);
 
   const isWideScreen = width >= 768;
   const isSmallScreen = width < 380;
@@ -28,13 +89,66 @@ export default function HomeScreen() {
   const sheetWidth = isWideScreen ? 560 : width;
   const sheetMaxHeight = Math.min(height * 0.78, 560);
 
+  const handleMapLocationSelect = useCallback(
+    (
+      _address: string,
+      position: LocationPoint
+    ) => {
+      if (!isSelecting) return;
+
+      setPendingPosition(position);
+    },
+    [isSelecting]
+  );
+
+  const handleStartSelection = (
+    mode: "pickup" | "destination"
+  ) => {
+    setSelectionMode(mode);
+    setIsSelecting(true);
+    setPendingPosition(
+      mode === "pickup"
+        ? pickupPosition
+        : destinationPosition
+    );
+  };
+
+  const handleConfirmLocation = () => {
+    if (!pendingPosition) return;
+
+    const coordinates =
+      `${pendingPosition.lat.toFixed(6)}, ` +
+      `${pendingPosition.lng.toFixed(6)}`;
+
+    if (selectionMode === "pickup") {
+      setPickupPosition(pendingPosition);
+      setPickup(coordinates);
+
+      // Automatically proceed to destination
+      setSelectionMode("destination");
+      setPendingPosition(destinationPosition);
+      setIsSelecting(true);
+    } else {
+      setDestinationPosition(pendingPosition);
+      setDestination(coordinates);
+      setIsSelecting(false);
+      setBookingStep("vehicle");
+      setExpanded(true);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
 
       {/* FULL SCREEN MAP */}
       <View style={styles.mapLayer}>
-        <DashgoMap />
+        <DashgoMap
+          selectionMode={selectionMode}
+          pickupPosition={pickupPosition}
+          destinationPosition={destinationPosition}
+          onLocationSelect={handleMapLocationSelect}
+        />
       </View>
 
       {/* FLOATING HEADER */}
@@ -77,7 +191,7 @@ export default function HomeScreen() {
             {
               width: sheetWidth,
               maxHeight: sheetMaxHeight,
-              borderRadius: isWideScreen ? 26 : 26,
+              borderRadius: 26,
             },
           ]}
         >
@@ -130,52 +244,315 @@ export default function HomeScreen() {
                 </Pressable>
               </View>
 
-              {/* LOCATION INPUTS */}
-              <View style={styles.locationCard}>
-                <View style={styles.locationRow}>
-                  <View style={styles.pickupDot} />
 
-                  <View style={styles.locationInputContainer}>
-                    <Text style={styles.inputLabel}>
-                      PICKUP LOCATION
+              {bookingStep === "locations" ? (
+                <>
+                  {/* LOCATION SELECTION */}
+                  <View style={styles.locationCard}>
+                    {/* Pickup */}
+                    <Pressable
+                      style={[
+                        styles.locationRow,
+                        selectionMode === "pickup" &&
+                        isSelecting &&
+                        styles.activeLocationRow,
+                      ]}
+                      onPress={() => handleStartSelection("pickup")}
+                    >
+                      <View style={styles.pickupDot} />
+
+                      <View style={styles.locationInputContainer}>
+                        <Text style={styles.inputLabel}>PICKUP LOCATION</Text>
+                        <Text style={styles.locationValue} numberOfLines={2}>
+                          {selectionMode === "pickup" && isSelecting && pendingPosition
+                            ? `${pendingPosition.lat.toFixed(6)}, ${pendingPosition.lng.toFixed(6)}`
+                            : pickup || "Select pickup on map"}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.editIcon}>⌖</Text>
+                    </Pressable>
+
+                    <View style={styles.locationDivider} />
+
+                    {/* Destination */}
+                    <Pressable
+                      style={[
+                        styles.locationRow,
+                        selectionMode === "destination" &&
+                        isSelecting &&
+                        styles.activeLocationRow,
+                      ]}
+                      onPress={() => handleStartSelection("destination")}
+                    >
+                      <View style={styles.destinationPin}>
+                        <View style={styles.destinationPinInner} />
+                      </View>
+
+                      <View style={styles.locationInputContainer}>
+                        <Text style={styles.inputLabel}>DELIVERY DESTINATION</Text>
+                        <Text style={styles.locationValue} numberOfLines={2}>
+                          {selectionMode === "destination" && isSelecting && pendingPosition
+                            ? `${pendingPosition.lat.toFixed(6)}, ${pendingPosition.lng.toFixed(6)}`
+                            : destination || "Select destination on map"}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.editIcon}>⌖</Text>
+                    </Pressable>
+                  </View>
+
+                  {isSelecting && (
+                    <View style={styles.selectionContent}>
+                      <Text style={styles.selectionTitle}>
+                        {selectionMode === "pickup"
+                          ? "Set your pickup location"
+                          : "Set your delivery destination"}
+                      </Text>
+
+                      <Text style={styles.selectionSubtitle}>
+                        Move the map until the orange pin is on your desired location.
+                      </Text>
+
+                      <Pressable
+                        onPress={handleConfirmLocation}
+                        disabled={!pendingPosition}
+                        style={[
+                          styles.confirmButton,
+                          !pendingPosition && styles.confirmButtonDisabled,
+                        ]}
+                      >
+                        <Text style={styles.confirmButtonText}>
+                          Confirm {selectionMode === "pickup" ? "Pickup" : "Destination"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </>
+              ) : bookingStep === "vehicle" ? (
+                /* VEHICLE SELECTION */
+                <View style={{ marginTop: 4 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "800", color: "#252B31", marginBottom: 12 }}>
+                    Choose your delivery vehicle
+                  </Text>
+
+                  {VEHICLES.map((vehicle) => {
+                    const isSelected = selectedVehicle === vehicle.id;
+
+                    return (
+                      <Pressable
+                        key={vehicle.id}
+                        onPress={() => setSelectedVehicle(vehicle.id)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          padding: 14,
+                          marginBottom: 10,
+                          borderRadius: 15,
+                          borderWidth: 1.5,
+                          borderColor: isSelected ? "#F47B35" : "#E7E9EB",
+                          backgroundColor: isSelected ? "#FFF7F2" : "#FFFFFF",
+                        }}
+                      >
+                        <Text style={{ fontSize: 30, marginRight: 14 }}>
+                          {vehicle.icon}
+                        </Text>
+
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: "#252B31" }}>
+                            {vehicle.name}
+                          </Text>
+
+                          <Text style={{ fontSize: 11, color: "#9299A0", marginTop: 3 }}>
+                            {vehicle.description} · {vehicle.eta}
+                          </Text>
+
+                          <Text style={{ fontSize: 11, color: "#F47B35", fontWeight: "700", marginTop: 4 }}>
+                            ₱{vehicle.baseFare} base + ₱{vehicle.pricePerKm}/km
+                          </Text>
+                        </View>
+
+                        <View
+                          style={{
+                            width: 21,
+                            height: 21,
+                            borderRadius: 11,
+                            borderWidth: 2,
+                            borderColor: isSelected ? "#F47B35" : "#C8CDD1",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          {isSelected && (
+                            <View
+                              style={{
+                                width: 11,
+                                height: 11,
+                                borderRadius: 6,
+                                backgroundColor: "#F47B35",
+                              }}
+                            />
+                          )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                  
+                  <Pressable
+                    onPress={() => setBookingStep("summary")}
+                    style={{
+                      backgroundColor: "#F47B35",
+                      borderRadius: 14,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingVertical: 16,
+                      marginTop: 6,
+                    }}
+                  >
+                    <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>
+                      Continue to Summary
                     </Text>
-
-                    <TextInput
-                      value={pickup}
-                      onChangeText={setPickup}
-                      placeholder="Enter pickup address"
-                      placeholderTextColor="#A0A5AA"
-                      style={styles.locationInput}
-                      returnKeyType="next"
-                    />
-                  </View>
+                  </Pressable>
                 </View>
+              ) : (
+                /* DELIVERY SUMMARY */
+                <View style={{ marginTop: 4 }}>
+                   {/* BACK BUTTON */}
+    <Pressable
+      onPress={() => {
+        setBookingStep("vehicle");
+        setExpanded(true);
+      }}
+      style={{
+        alignSelf: "flex-start",
+        marginBottom: 12,
+        paddingVertical: 8,
+      }}
+    >
+      <Text style={{
+        color: "#F47B35",
+        fontSize: 14,
+        fontWeight: "700",
+      }}>
+        ← Back
+      </Text>
+    </Pressable>
+                  <Text style={{
+                    fontSize: 18,
+                    fontWeight: "900",
+                    color: "#252B31",
+                    marginBottom: 16,
+                  }}>
+                    Review your delivery
+                  </Text>
 
-                <View style={styles.locationDivider} />
+                  <View style={{
+                    backgroundColor: "#F7F8F9",
+                    borderRadius: 16,
+                    padding: 15,
+                    marginBottom: 14,
+                  }}>
+                    <Text style={styles.inputLabel}>PICKUP LOCATION</Text>
+                    <Text style={styles.locationValue}>{pickup}</Text>
 
-                <View style={styles.locationRow}>
-                  <View style={styles.destinationPin}>
-                    <View style={styles.destinationPinInner} />
-                  </View>
+                    <View style={styles.locationDivider} />
 
-                  <View style={styles.locationInputContainer}>
-                    <Text style={styles.inputLabel}>
+                    <Text style={[styles.inputLabel, { marginTop: 12 }]}>
                       DELIVERY DESTINATION
                     </Text>
-
-                    <TextInput
-                      value={destination}
-                      onChangeText={setDestination}
-                      placeholder="Where should we deliver?"
-                      placeholderTextColor="#A0A5AA"
-                      style={styles.locationInput}
-                      returnKeyType="done"
-                    />
+                    <Text style={styles.locationValue}>{destination}</Text>
                   </View>
-                </View>
-              </View>
 
-              {expanded && (
+                  <View style={{
+                    backgroundColor: "#FFF7F2",
+                    borderRadius: 16,
+                    padding: 15,
+                    marginBottom: 14,
+                  }}>
+                    <Text style={styles.inputLabel}>SELECTED VEHICLE
+                      <Pressable
+                        onPress={() => {
+                          setBookingStep("vehicle");
+                          setExpanded(true);
+                        }}
+                        style={{ marginTop: 12, alignSelf: "flex-start" }}
+                      >
+                        <Text style={{
+                          color: "#F47B35",
+                          fontSize: 12,
+                          fontWeight: "800",
+                        }}>
+                          Edit Vehicle
+                        </Text>
+                      </Pressable>
+                    </Text>
+
+                    <Text style={{
+                      fontSize: 17,
+                      fontWeight: "900",
+                      color: "#252B31",
+                      marginTop: 8,
+                    }}>
+                      {VEHICLES.find((vehicle) => vehicle.id === selectedVehicle)?.icon}{" "}
+                      {VEHICLES.find((vehicle) => vehicle.id === selectedVehicle)?.name}
+                    </Text>
+
+                    <Text style={{
+                      fontSize: 12,
+                      color: "#9299A0",
+                      marginTop: 5,
+                    }}>
+                      {VEHICLES.find((vehicle) => vehicle.id === selectedVehicle)?.description}
+                    </Text>
+                  </View>
+
+                  <View style={{
+                    backgroundColor: "#F7F8F9",
+                    borderRadius: 16,
+                    padding: 15,
+                    marginBottom: 14,
+                  }}>
+                    <Text style={styles.inputLabel}>DELIVERY RATE</Text>
+
+                    <Text style={{
+                      fontSize: 15,
+                      fontWeight: "800",
+                      color: "#252B31",
+                      marginTop: 8,
+                    }}>
+                      ₱{VEHICLES.find((vehicle) => vehicle.id === selectedVehicle)?.baseFare} base fare
+                    </Text>
+
+                    <Text style={{
+                      fontSize: 12,
+                      color: "#9299A0",
+                      marginTop: 5,
+                    }}>
+                      + ₱{VEHICLES.find((vehicle) => vehicle.id === selectedVehicle)?.pricePerKm}/km
+                    </Text>
+
+                    <Text style={{
+                      fontSize: 11,
+                      color: "#9299A0",
+                      marginTop: 10,
+                    }}>
+                      Final delivery price will depend on the calculated distance.
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => { }}
+                    style={styles.confirmButton}
+                  >
+                    <Text style={styles.confirmButtonText}>
+                      Continue to Booking
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
+
+              {!isSelecting && expanded && (
                 <View style={styles.expandedContent}>
                   <View style={styles.infoRow}>
                     <Text style={styles.infoIcon}>🚚</Text>
@@ -186,7 +563,9 @@ export default function HomeScreen() {
                       </Text>
 
                       <Text style={styles.infoSubtitle}>
-                        Choose your locations to start booking.
+                        {pickupPosition && destinationPosition
+                          ? "Both locations have been selected."
+                          : "Select your remaining delivery location."}
                       </Text>
                     </View>
                   </View>
@@ -380,6 +759,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     minHeight: 68,
+    borderRadius: 12,
+    paddingHorizontal: 5,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+
+  activeLocationRow: {
+    backgroundColor: "#FFF7F2",
+    borderColor: "#F47B35",
   },
 
   pickupDot: {
@@ -420,17 +808,63 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
 
-  locationInput: {
+  locationValue: {
     color: "#252B31",
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     paddingVertical: 6,
+  },
+
+  placeholder: {
+    color: "#A0A5AA",
+  },
+
+  editIcon: {
+    color: "#9299A0",
+    fontSize: 23,
+    paddingHorizontal: 6,
   },
 
   locationDivider: {
     height: 1,
     backgroundColor: "#E7E9EB",
     marginLeft: 35,
+  },
+
+  selectionContent: {
+    marginTop: 16,
+  },
+
+  selectionTitle: {
+    color: "#252B31",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+
+  selectionSubtitle: {
+    color: "#9299A0",
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 5,
+  },
+
+  confirmButton: {
+    backgroundColor: "#F47B35",
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 15,
+    marginTop: 14,
+  },
+
+  confirmButtonDisabled: {
+    backgroundColor: "#C8CDD1",
+  },
+
+  confirmButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
   },
 
   expandedContent: {

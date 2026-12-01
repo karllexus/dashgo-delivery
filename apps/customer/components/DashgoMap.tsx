@@ -6,13 +6,12 @@ import {
   StyleSheet,
 } from "react-native";
 
-
-type LocationPoint = {
+export type LocationPoint = {
   lat: number;
   lng: number;
 };
 
-type DashgoMapProps = {
+export type DashgoMapProps = {
   selectionMode?: "pickup" | "destination";
   pickupPosition?: LocationPoint | null;
   destinationPosition?: LocationPoint | null;
@@ -22,26 +21,25 @@ type DashgoMapProps = {
   ) => void;
 };
 
-export default function DashgoMap(_props: DashgoMapProps) {
+export default function DashgoMap(
+  _props: DashgoMapProps
+) {
   return (
     <View style={styles.container}>
       <View style={styles.iconContainer}>
         <Text style={styles.icon}>📍</Text>
       </View>
 
-      <Text style={styles.title}>DASHGO MAP</Text>
-
-      <Text style={styles.subtitle}>
-        Your delivery map will appear here.
+      <Text style={styles.title}>
+        DASHGO MAP
       </Text>
 
-      <Text style={styles.note}>
-        Native Google Maps integration is the next step.
+      <Text style={styles.subtitle}>
+        Native Google Maps integration is coming soon.
       </Text>
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: {
@@ -74,12 +72,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#777F87",
     marginTop: 10,
-    textAlign: "center",
-  },
-  note: {
-    fontSize: 11,
-    color: "#9299A0",
-    marginTop: 8,
     textAlign: "center",
   },
 });

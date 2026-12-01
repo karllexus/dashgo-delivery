@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,17 @@ import {
   useMap,
 } from "@vis.gl/react-google-maps";
 
+import type {
+  DashgoMapProps,
+  LocationPoint,
+} from "./DashgoMap";
+
+declare const process: {
+  env: {
+    EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?: string;
+  };
+};
+
 const GOOGLE_MAPS_API_KEY =
   process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 
@@ -21,12 +32,95 @@ const DEFAULT_CENTER = {
   lng: 120.9842,
 };
 
+// AUTOMATIC CURRENT LOCATION + MAP COORDINATES
+function MapLocationHandler({
+  onLocationSelect,
+}: DashgoMapProps) {
+  const map = useMap();
+
+  const locateUser = useCallback(() => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.geolocation ||
+      !map
+    ) {
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const currentPosition: LocationPoint = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+
+        map.panTo(currentPosition);
+        map.setZoom(16);
+      },
+      (error) => {
+        console.warn(
+          "DASHGO: Unable to get current location:",
+          error.message
+        );
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  }, [map]);
+
+  // AUTOMATIC GPS ON MAP LOAD
+  useEffect(() => {
+    locateUser();
+  }, [locateUser]);
+
+  // GET COORDINATES WHEN MAP STOPS MOVING
+  useEffect(() => {
+    if (!map) return;
+
+    const handleMapIdle = () => {
+      const center = map.getCenter();
+
+      if (!center) return;
+
+      const position: LocationPoint = {
+        lat: center.lat(),
+        lng: center.lng(),
+      };
+
+      onLocationSelect?.("", position);
+    };
+
+    const idleListener = map.addListener(
+      "idle",
+      handleMapIdle
+    );
+
+    // Get coordinates of the initial map center
+    handleMapIdle();
+
+    return () => {
+      idleListener.remove();
+    };
+  }, [map, onLocationSelect]);
+
+  return null;
+}
+
+// CURRENT LOCATION BUTTON
 function CurrentLocationButton() {
   const map = useMap();
 
   const handleCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      window.alert("Geolocation is not supported by this browser.");
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.geolocation
+    ) {
+      window.alert(
+        "Geolocation is not supported by this browser."
+      );
       return;
     }
 
@@ -40,20 +134,14 @@ function CurrentLocationButton() {
         map?.panTo(currentPosition);
         map?.setZoom(16);
       },
-      (error) => {
-        if (error.code === error.PERMISSION_DENIED) {
-          window.alert(
-            "Location permission was denied. Please allow location access in your browser settings."
-          );
-        } else {
-          window.alert(
-            "Unable to get your current location. Please try again."
-          );
-        }
+      () => {
+        window.alert(
+          "Unable to get your current location. Please try again."
+        );
       },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
+        timeout: 15000,
         maximumAge: 0,
       }
     );
@@ -71,7 +159,10 @@ function CurrentLocationButton() {
   );
 }
 
-export default function DashgoMap() {
+// MAIN MAP
+export default function DashgoMap(
+  props: DashgoMapProps
+) {
   if (!GOOGLE_MAPS_API_KEY) {
     return (
       <View style={styles.messageContainer}>
@@ -113,6 +204,10 @@ export default function DashgoMap() {
           }}
         />
 
+        <MapLocationHandler
+          onLocationSelect={props.onLocationSelect}
+        />
+
         {/* DASHGO CENTER PIN */}
         <View
           pointerEvents="none"
@@ -121,6 +216,7 @@ export default function DashgoMap() {
           <View style={styles.centerPin}>
             <View style={styles.centerPinInner} />
           </View>
+
           <View style={styles.centerPinShadow} />
         </View>
 
